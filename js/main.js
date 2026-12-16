@@ -1,4 +1,16 @@
-// Starts the app and switches between board and settings
+// Starts the app and switches between languages and between board and settings
+
+let shownLanguage;
+function showLanguage(language) {
+  if (language === shownLanguage) return;
+  shownLanguage = language;
+  TEXT = TEXTS[language];
+  document.documentElement.lang = language + '-CH';
+  document.title = TEXT.pageTitle;
+  document.getElementById('empty').textContent = TEXT.emptyBoard;
+  document.getElementById('open-settings').textContent = TEXT.openSettings;
+  buildSettings();
+}
 
 function showView() {
   const isSettings = location.hash === '#settings';
@@ -21,6 +33,7 @@ function showSharedNotice(text, ...buttons) {
 function openSharedBoard(encoded) {
   history.replaceState(null, '', location.pathname + location.search);
   const shared = decodeConfig(encoded), own = loadConfig();
+  showLanguage(own?.language ?? browserLanguage());   // the question below is for the user, not for the author of the link
   if (!shared?.stops.length) {
     showSharedNotice(TEXT.brokenLink, [TEXT.close, () => {}]);
     return own;
@@ -43,10 +56,6 @@ function start() {
   showView();
 }
 
-document.title = TEXT.pageTitle;
-document.getElementById('empty').textContent = TEXT.emptyBoard;
-document.getElementById('open-settings').textContent = TEXT.openSettings;
 document.body.classList.toggle('widget', params.has('widget'));
-buildSettings();
 start();
 addEventListener('hashchange', () => location.hash.startsWith('#board=') ? start() : showView());

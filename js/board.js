@@ -21,8 +21,8 @@ const timeOffset = isNaN(timeParam) ? 0 : timeParam - Date.now();
 const now = () => Date.now() + timeOffset;
 const toMinutes = t => Math.floor(t / MINUTE);
 const minutesUntil = t => toMinutes(t) - toMinutes(now());
-const formatTime = t => new Date(t).toLocaleTimeString(LOCALE, { ...ZONE, hour: '2-digit', minute: '2-digit' });
-const formatDate = t => new Date(t).toLocaleDateString(LOCALE, { ...ZONE, weekday: 'long', day: 'numeric', month: 'long' });
+// Like 14:05 in all languages, as at every Swiss station
+const formatTime = t => new Date(t).toLocaleTimeString('de-CH', { ...ZONE, hour: '2-digit', minute: '2-digit' });
 
 // ---------- Data ----------
 let config = emptyConfig();
@@ -32,8 +32,15 @@ const plan = {};   // stop id -> { departures, until, loadedAt }: later departur
 const usedStops = () => config.stops.filter(stop => stop.rows.length);
 
 async function loadStop(stop) {
+  if (stop.rows.some(row => !row.rail)) showColors(stop.id);
   await loadLive(stop.id);
   if (isRowMissing(stop, live[stop.id].departures)) await loadPlan(stop);
+}
+
+async function showColors(stopId) {
+  if (!await loadColors(stopId)) return;
+  render();
+  renderSettings();
 }
 
 async function loadLive(stopId) {
@@ -134,22 +141,10 @@ const destinationText = ({ row, next }, stop) => shortName(next?.destination ?? 
 function viaText({ row, next }, stop) {
   const stops = row.via.filter(v => v.name !== next?.destination && next?.calls.some(c => c.id === v.id));
   const names = stops.map(v => v.name.split(',')[0] === next.destination.split(',')[0] ? shortName(v.name, next.destination) : shortName(v.name, stop.name));
-  return names.length ? TEXT.via(names) : '';
+  return names.length ? viaStops(names) : '';
 }
 
-const WHITE = '#ffffff', BLACK = '#000000';
-function lineColor({ row, next }) {
-  if (row.color) return row.color;
-  const line = lineText({ row, next });
-  if (/^(N|SN|M\d\d)/.test(line)) return BLACK;                 // night lines
-  if (/^S\d*$/.test(line)) return '#003399';
-  return row.rail ? '#c8102e' : '#3b4351';
-}
-
-function readableOn(background) {
-  const [r, g, b] = [1, 3, 5].map(i => parseInt(background.slice(i, i + 2), 16));
-  return r * .299 + g * .587 + b * .114 > 150 ? BLACK : WHITE;
-}
+const entryColors = (entry, stop) => lineColors(lineText(entry), entry.row, stop.id);
 
 // ---------- Rendering: e-ink and color ----------
 function el(className, text) {
@@ -157,6 +152,27 @@ function el(className, text) {
   element.className = className;
   if (text !== undefined) element.textContent = text;
   return element;
+}
+
+// Shown instead of 0', as on the displays at Swiss stops: the vehicle is about to leave
+const VEHICLE_SYMBOLS = {
+  tram: 'M8 1h8v1.7h-3.1V5H16a3 3 0 0 1 3 3v9.5a2 2 0 0 1-2 2l1.8 3.5h-2.2l-1.8-3.5H9.2L7.4 23H5.2L7 19.5a2 2 0 0 1-2-2V8a3 3 0 0 1 3-3h3.1V2.7H8zM7 8v5.5h10V8zm1.6 7.1a1.3 1.3 0 1 0 0 2.6 1.3 1.3 0 0 0 0-2.6zm6.8 0a1.3 1.3 0 1 0 0 2.6 1.3 1.3 0 0 0 0-2.6z',
+  bus: 'M7 2h10a3 3 0 0 1 3 3v2h2v5.5h-2v6a1 1 0 0 1-1 1V21a1 1 0 0 1-1 1h-1.5a1 1 0 0 1-1-1v-1.5h-7V21a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-1.5a1 1 0 0 1-1-1v-6H2V7h2V5a3 3 0 0 1 3-3zm1 1.8v1.4h8V3.8zM6 7v6h12V7zm1.6 7.9a1.4 1.4 0 1 0 0 2.8 1.4 1.4 0 0 0 0-2.8zm8.8 0a1.4 1.4 0 1 0 0 2.8 1.4 1.4 0 0 0 0-2.8z',
+  train: 'M8.5 1.5h7A4.5 4.5 0 0 1 20 6v9.5a3 3 0 0 1-3 3l1 1.5h1.5v1.7H4.5V20H6l1-1.5a3 3 0 0 1-3-3V6a4.5 4.5 0 0 1 4.5-4.5zM6 6.5V12h12V6.5zm2 7.3a1.4 1.4 0 1 0 0 2.8 1.4 1.4 0 0 0 0-2.8zm8 0a1.4 1.4 0 1 0 0 2.8 1.4 1.4 0 0 0 0-2.8zM9 18.5 8 20h8l-1-1.5z',
+  ship: 'M11 2h3v3.5h3a1 1 0 0 1 1 1V11h3.5L18 18.5H6L2.5 11H6V6.5a1 1 0 0 1 1-1h4zM8 7.5V11h8V7.5zM2 20.3h20V22H2z',
+  cableway: 'M2 4.2 22 1.5v1.7l-9.1 1.23V8H18a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V10a2 2 0 0 1 2-2h5.1V4.67L2 5.9zM6 10.5V16h5v-5.5zm7 0V16h5v-5.5z',
+};
+function vehicleSymbol(vehicle) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('class', 'departing');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('role', 'img');
+  svg.setAttribute('aria-label', TEXT.departing);
+  const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  path.setAttribute('d', VEHICLE_SYMBOLS[vehicle]);
+  path.setAttribute('fill-rule', 'evenodd');
+  svg.append(path);
+  return svg;
 }
 
 function renderTime(className, departure) {
@@ -169,16 +185,13 @@ function renderTime(className, departure) {
     const minutes = minutesUntil(departure.expected);
     const countdown = minutes <= MAX_COUNTDOWN;
     if (departure.delay >= MIN_DELAY_SHOWN) cell.append(el(countdown ? 'delay' : 'delay clock-delay', '+' + departure.delay));
-    cell.append(countdown ? minutes + "'" : formatTime(departure.expected));
+    cell.append(minutes === 0 ? vehicleSymbol(departure.vehicle) : countdown ? minutes + "'" : formatTime(departure.expected));
   }
   return cell;
 }
 
 function renderRow(entry, stop) {
-  const line = el('line', lineText(entry));
-  const color = lineColor(entry);
-  line.style.setProperty('--line-background', color);
-  line.style.setProperty('--line-text', readableOn(color));
+  const line = paintLine(el('line', lineText(entry)), entryColors(entry, stop));
 
   const destination = el('destination');
   destination.append(el('name', destinationText(entry, stop)));
@@ -205,10 +218,10 @@ const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 // The content of a flap is a list of text parts: [[className, text], ...]
 const plain = text => text === '' ? [] : [['', String(text)]];
 
-function createLeaf(className, parts) {
+function createLeaf(className, parts, colors) {
   const leaf = el('leaf ' + className);
   leaf.append(...parts.map(([partClass, text]) => el(partClass, text)));
-  return leaf;
+  return colors ? paintLine(leaf, colors) : leaf;
 }
 
 function createFlap(className = '') {
@@ -219,15 +232,15 @@ function createFlap(className = '') {
 }
 
 // Flips a flap to new content, but only if the content has changed
-function setFlap(flap, parts, wait = 0) {
-  const previous = flap.parts;
-  if (JSON.stringify(previous) === JSON.stringify(parts)) return;
-  flap.parts = parts;
-  if (reducedMotion.matches) { flap.replaceChildren(createLeaf('', parts)); return; }
-  const landing = createLeaf('landing', parts);
+function setFlap(flap, parts, wait = 0, colors) {
+  const { parts: previous, colors: previousColors } = flap;
+  if (JSON.stringify([previous, previousColors]) === JSON.stringify([parts, colors])) return;
+  Object.assign(flap, { parts, colors });
+  if (reducedMotion.matches) { flap.replaceChildren(createLeaf('', parts, colors)); return; }
+  const landing = createLeaf('landing', parts, colors);
   flap.style.setProperty('--wait', wait + 'ms');
-  flap.replaceChildren(createLeaf('upper', parts), createLeaf('lower', previous), createLeaf('falling', previous), landing);
-  landing.addEventListener('animationend', () => { if (flap.parts === parts) flap.replaceChildren(createLeaf('', parts)); });
+  flap.replaceChildren(createLeaf('upper', parts, colors), createLeaf('lower', previous, previousColors), createLeaf('falling', previous, previousColors), landing);
+  landing.addEventListener('animationend', () => { if (flap.parts === parts) flap.replaceChildren(createLeaf('', parts, colors)); });
 }
 
 // Hours and minutes are two separate flaps
@@ -258,9 +271,9 @@ function buildClassic() {
     if (hasPlatforms) heading.append(el('platform', TEXT.platform));
 
     const slots = stop.rows.map(() => ({
+      line: createFlap('number'),
       next: createTimePair(),
       following: createTimePair('secondary'),
-      line: createFlap('number'),
       target: createFlap('target'),
       ...(hasPlatforms && { platform: createFlap() }),
     }));
@@ -277,7 +290,7 @@ function buildClassic() {
   document.getElementById('clock').replaceChildren(classicClock);
 }
 
-// Like at the station: planned times plus a notice such as "ca. 4 Min. später"
+// Like at the station: planned times plus a notice such as "ca. 4' später"
 function renderClassic() {
   if (!classicSlots) buildClassic();
   setTimePair(classicClock, now(), 0);
@@ -297,9 +310,9 @@ function renderClassic() {
       if (notice) target.push(['notice', notice]);
       if (next?.cancelled) target.push(['cancelled', TEXT.cancelledNotice]);
 
+      setFlap(slot.line, plain(lineText(entry)), wait, entryColors(entry, stop));
       setTimePair(slot.next, next?.planned, wait);
       setTimePair(slot.following, following?.planned, wait);
-      setFlap(slot.line, plain(lineText(entry)), wait);
       setFlap(slot.target, target, wait);
       if (slot.platform) setFlap(slot.platform, platformParts(next), wait);
     });
@@ -345,7 +358,7 @@ function render() {
   display.className = [style, hour >= NIGHT_START || hour < NIGHT_END ? 'night' : '', layoutOf(usedStops())].join(' ');
   document.body.dataset.style = style === 'color' && display.classList.contains('night') ? 'color-night' : style;
   document.getElementById('title').textContent = style === 'classic' ? TEXT.title : '';
-  document.getElementById('date').textContent = formatDate(now());
+  document.getElementById('date').textContent = TEXT.formatDate(now());
   document.getElementById('status').textContent = statusText();
   document.getElementById('empty').hidden = usedStops().length > 0;
 
@@ -356,6 +369,7 @@ function render() {
 // Call after every change of the configuration
 function showConfig(newConfig) {
   config = newConfig;
+  showLanguage(config.language);
   classicSlots = null;
   if (config.style !== 'classic') document.getElementById('clock').replaceChildren();
   refresh();

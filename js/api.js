@@ -34,6 +34,10 @@ async function fetchDepartures(stopId, from, limit) {
 
 const NUMBER_ONLY = ['B', 'BN', 'T', 'CAR', 'TX'];                              // buses and trams: "7" instead of "B7"
 const NOT_RAIL = [...NUMBER_ONLY, 'M', 'BAT', 'FAE', 'FUN', 'GB', 'PB', 'LB', 'CC', 'SL', 'ASC'];   // metro, ships, cableways
+const VEHICLES = { T: 'tram', M: 'train', BAT: 'ship', FAE: 'ship', FUN: 'cableway', GB: 'cableway', PB: 'cableway', LB: 'cableway',
+  CC: 'cableway', SL: 'cableway', ASC: 'cableway' };
+
+const lineName = (category, number) => NUMBER_ONLY.includes(category) && number ? number : category + number;
 
 function parseDeparture({ category, number, to, cancelled, stop, passList }, stopId) {
   // Extra trains have a train number like 018027 instead of a line
@@ -45,8 +49,9 @@ function parseDeparture({ category, number, to, cancelled, stop, passList }, sto
   const calls = (back < 0 ? after : after.slice(0, back)).map(({ id, name }) => ({ id, name }));
 
   return {
-    line: NUMBER_ONLY.includes(category) && lineNumber ? lineNumber : category + lineNumber,
+    line: lineName(category, lineNumber),
     rail: !NOT_RAIL.includes(category),
+    vehicle: VEHICLES[category] ?? (NOT_RAIL.includes(category) ? 'bus' : 'train'),
     destination: to,
     calls,
     next: calls.slice(0, NEAR_STOPS).map(s => s.id),

@@ -22,7 +22,7 @@ function iconButton(icon, label, key, onclick, disabled = false) {
   return h('button', { type: 'button', className: 'icon-button', title: label, 'aria-label': label, 'data-key': key, onclick, disabled }, svg);
 }
 
-const badge = line => h('span', { className: 'badge' }, line);
+const badge = (line, row, stop) => paintLine(h('span', { className: 'badge' }, line), lineColors(line, row, stop.id));
 const towardsText = destinations => TEXT.towards(destinations.slice(0, 2).map(plainName));
 const rowName = row => `${row.lines.join(', ')} ${towardsText([row.label])}`;
 
@@ -44,6 +44,7 @@ async function loadLines(stopId) {
   renderStops();
   try {
     linesByStop[stopId] = await fetchLines(stopId);
+    if (linesByStop[stopId].some(direction => !direction.rail)) showColors(stopId);
   } catch (error) {
     console.warn('Request failed', stopId, error);
     linesByStop[stopId] = 'failed';
@@ -187,9 +188,9 @@ function renderStopRow(stop, row) {
   const isOpen = openRow === row;
   return h('li', {},
     h('div', { className: 'row-head' },
-      h('span', { className: 'badges' }, row.lines.map(badge)),
+      h('span', { className: 'badges' }, row.lines.map(line => badge(line, row, stop))),
       h('span', { className: 'row-text' }, towardsText([row.label]),
-        row.via.length > 0 && h('span', { className: 'hint' }, TEXT.via(row.via.map(v => plainName(v.name))))),
+        row.via.length > 0 && h('span', { className: 'hint' }, viaStops(row.via.map(v => plainName(v.name))))),
       h('button', {
         type: 'button', 'data-key': key + '-adjust', 'aria-expanded': String(isOpen), 'aria-label': `${name}: ${TEXT.adjust}`,
         onclick: () => { openRow = isOpen ? null : row; renderStops(); if (!isOpen) loadLines(stop.id); },
@@ -219,10 +220,10 @@ function renderLines(stop) {
   return h('fieldset', { className: 'lines' }, h('legend', {}, TEXT.linesOf(stop.name)), lines.map((direction, i) => {
     // Circular lines have the same destination in both directions
     const ambiguous = lines.some(d => d !== direction && d.line === direction.line && d.destinations[0] === direction.destinations[0]);
-    const notes = [ambiguous && TEXT.firstStop(plainName(direction.firstStop)), direction.nightOnly && TEXT.nightOnly].filter(Boolean);
+    const notes = [ambiguous && viaStops([plainName(direction.firstStop)]), direction.nightOnly && TEXT.nightOnly].filter(Boolean);
     const checkbox = h('input', { type: 'checkbox', checked: Boolean(rowOf(stop, direction)), 'data-key': `line-${stop.id}-${i}` });
     checkbox.onchange = () => toggleDirection(stop, direction, checkbox.checked);
-    return h('label', {}, checkbox, badge(direction.line),
+    return h('label', {}, checkbox, badge(direction.line, direction, stop),
       h('span', { className: 'direction' }, towardsText(direction.destinations)),
       notes.length > 0 && h('span', { className: 'hint' }, notes.join(', ')));
   }));
@@ -259,8 +260,8 @@ function renderRowOptions(stop, row, key) {
       h('p', { className: 'hint' }, TEXT.mergeHint)]
     : [h('span', { className: 'label' }, TEXT.mergeLabel), h('p', { className: 'hint' }, TEXT.mergeNone)]);
 
-  const colorInput = h('input', { type: 'color', id: key + '-color', value: lineColor({ row }), onchange: event => { row.color = event.target.value; changed(); } });
-  const color = config.style === 'color' && h('div', {}, h('label', { htmlFor: key + '-color' }, TEXT.colorLabel),
+  const colorInput = h('input', { type: 'color', id: key + '-color', value: lineColors(row.lines[0], row, stop.id).background, onchange: event => { row.color = event.target.value; changed(); } });
+  const color = config.style !== 'eink' && h('div', {}, h('label', { htmlFor: key + '-color' }, TEXT.colorLabel),
     h('div', { className: 'color-choice' }, colorInput,
       row.color && h('button', { type: 'button', onclick: () => { delete row.color; changed(); } }, TEXT.colorReset)));
 
@@ -268,7 +269,18 @@ function renderRowOptions(stop, row, key) {
 }
 
 // ---------- Page ----------
+function chooseLanguage(language) {
+  config.language = language;
+  changed();
+  document.querySelector('[name="language"]:checked').focus();   // the page has been built anew
+}
+
 function buildSettings() {
+  const languages = LANGUAGES.map(code => h('label', { title: TEXTS[code].language },
+    h('input', { type: 'radio', name: 'language', value: code, checked: TEXT === TEXTS[code], lang: code, 'aria-label': TEXTS[code].language,
+      onchange: () => chooseLanguage(code) }),
+    h('span', {}, code.toUpperCase())));
+
   const styles = STYLES.map(style => {
     const [name, description] = TEXT.styles[style];
     return h('label', {}, h('input', { type: 'radio', name: 'style', value: style, onchange: () => { config.style = style; changed(); } }),
@@ -276,6 +288,7 @@ function buildSettings() {
   });
 
   document.getElementById('settings').replaceChildren(
+    h('div', { className: 'languages', role: 'radiogroup', 'aria-label': TEXT.languageLabel }, languages),
     h('header', {}, h('h1', {}, TEXT.settingsTitle), h('a', { className: 'button primary', href: '#' }, TEXT.showBoard)),
     h('div', { className: 'section' },
       h('h2', {}, TEXT.stopsTitle),

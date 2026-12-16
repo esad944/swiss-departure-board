@@ -3,6 +3,7 @@
 //   {
 //     version: 1,
 //     style: 'eink' | 'color' | 'classic',
+//     language: 'de' | 'fr' | 'it' | 'en',
 //     stops: [{
 //       id: '8507000',                  stop id of transport.opendata.ch
 //       name: 'Bern',                   official name
@@ -13,7 +14,7 @@
 //         label: 'Thun',                destination shown until data has been loaded
 //         rail: true,                   trains show their platform
 //         via: [{ id, name }],          optional, stops on the way to mention
-//         color: '#003399',             optional, line color of the color style
+//         color: '#003399',             optional, replaces the official color of the line
 //       }],
 //     }],
 //   }
@@ -22,7 +23,7 @@ const STORAGE_KEY = 'departure-board';
 const STYLES = ['eink', 'color', 'classic'];
 const MAX_STOPS = 12, MAX_ROWS = 30;
 
-const emptyConfig = () => ({ version: 1, style: 'eink', stops: [] });
+const emptyConfig = () => ({ version: 1, style: 'eink', language: browserLanguage(), stops: [] });
 
 // Returns a clean copy that contains only known and valid values, or null. Links can come from anyone.
 function cleanConfig(raw) {
@@ -49,6 +50,7 @@ function cleanConfig(raw) {
   return {
     version: 1,
     style: STYLES.includes(raw.style) ? raw.style : STYLES[0],
+    language: LANGUAGES.includes(raw.language) ? raw.language : 'de',   // the first boards were German only
     stops: list(raw.stops, MAX_STOPS).filter(s => isId(s?.id)).map(cleanStop),
   };
 }

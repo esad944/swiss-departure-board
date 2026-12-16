@@ -1,9 +1,9 @@
-// Board behind the button "Beispiel laden"
+// Board behind the button "Beispiel laden", with official names only, so it fits every language
 const EXAMPLE = {
   version: 1,
   style: 'eink',
   stops: [
-    { id: '8507000', name: 'Bern', title: 'Bahnhof Bern', rows: [
+    { id: '8507000', name: 'Bern', title: 'Bern', rows: [
       { lines: ['IC1'], label: 'St. Gallen', rail: true, via: [{ id: '8503000', name: 'Zürich HB' }],
         towards: ['8503000', '8503006', '8503016', '8506000'] },
       { lines: ['IC61'], label: 'Interlaken Ost', rail: true, via: [],
