@@ -1,0 +1,64 @@
+# Swiss Departure Board
+
+A live departure board for any bus, tram or train stop in Switzerland. Search for your stops, pick lines and directions, and put the board on a spare tablet, an old laptop or a browser tab.
+
+![Settings page with a live preview of the board](docs/settings.png)
+
+It is a static web page: no server, no account, no build step, no dependencies. The interface is in German, the code is in English.
+
+## Getting started
+
+Download the project and open `index.html` in a browser. The settings page opens on the first visit:
+
+1. Search for a stop and choose the lines and directions you need. Night lines are included and marked.
+2. Rename, reorder or adjust the rows. You can mention a stop on the way, or let a night line share the row with its day line.
+3. Choose a style and open the board.
+
+Your board is saved in the browser. To move it to another device, copy the link at the bottom of the settings. The link contains the whole board.
+
+To use the board on other devices, put the folder on any web server, for example with GitHub Pages: *Settings → Pages → Deploy from a branch*.
+
+## Styles
+
+| E-ink | Color | Classic |
+|---|---|---|
+| ![](docs/eink.png) | ![](docs/color.png) | ![](docs/classic.png) |
+
+- **E-ink** is pure black and white and made for 800 × 480 pixels, a common size of 7.5 inch e-ink displays. With few rows the text gets larger. The settings page tells you when a board has too many rows. Firmware for a display is not part of this project yet.
+- **Color** shows countdowns and turns dark at night. The API does not provide official line colors, so you can choose your own.
+- **Classic** looks like a split-flap board and shows planned times.
+
+All styles show delays, cancellations and a warning when the data is out of date.
+
+## URL parameters
+
+| Parameter | Meaning |
+|---|---|
+| `?time=2026-12-16T21:00` | Show the board at another point in time |
+| `?simulate` | Add made-up delays and cancellations |
+| `?widget` | Show only the board, as wide as the window |
+
+## How it works
+
+| File | Content |
+|---|---|
+| `js/api.js` | Requests to the timetable API, detection of lines and directions |
+| `js/config.js` | Format, validation and storage of a board, shared links |
+| `js/board.js` | Loading departures and drawing the board |
+| `js/settings.js` | Settings page |
+| `js/texts.js` | All texts, for translations |
+| `js/example.js` | Example board |
+
+A row does not store a destination but the next few stops of its direction. That way a departure still matches when it ends early or continues to another destination.
+
+The board refreshes once a minute and pauses while its tab is hidden. It requests about the next hour with live data. Later departures are loaded at most once an hour, and only if a row needs them.
+
+## Data
+
+Timetable and real-time data: [opentransportdata.swiss](https://opentransportdata.swiss), requested through the [transport.opendata.ch](https://transport.opendata.ch) API. The API is free and shared by many applications, so please keep the refresh interval at one minute or more.
+
+This is a private project and not affiliated with any transport company.
+
+## License
+
+[MIT](LICENSE). The license covers the code, not the timetable data, which has its own [terms of use](https://opentransportdata.swiss/en/terms-of-use/).
